@@ -17,6 +17,8 @@ not Expo Go. Follow the path that matches your machine.
 | **G** | Running from VS Code with device selection |
 | **H** | **Fixes to carry into the real implementation** (read before migration) |
 | **I** | **Testing without the dev server and without copying files** (standalone builds, in-app recording playback) |
+| **J** | **Check your SDK, fix a missing Android notification, keep the Android service with a config plugin** (plugin on hold, see K) |
+| **K** | **expo-audio test plan: setup, code sketches, test checklist, decision rule, fallback** |
 
 > **Two machines are in play.** Part A was written for the Windows
 > machine (`C:\Users\rajai\...`). Parts B, E, F and G apply to the Mac
@@ -593,27 +595,45 @@ Analytics Data** on the phone.
 | H2.3 | Keep versions aligned | `npx expo install --fix` then `npx expo-doctor`. Do not hand-edit versions. |
 | H2.4 | `expo-build-properties` | Needed for `enableSceneSupport`. The earlier `deploymentTarget: 15.1` workaround is **no longer needed** on SDK 57. |
 
-### H3. Audio libraries and the New Architecture: **decision needed**
+### H3. Audio libraries and the New Architecture: **decision made, move to `expo-audio` and test**
 
+**Decision:** move the POC audio to **`expo-audio`** and test everything
+(Part K). If it does not pass, plan free alternatives. The paid
+`@rntp/player` v5 is excluded.
+
+Why:
 - Expo SDK 55+ **forces the New Architecture**.
-- `react-native-track-player` **v4 is frozen** and built for the old
-  architecture. **v5 (`@rntp/player`)** is a rewrite and is
-  **commercially licensed** (personal and educational use free). Check
-  its pricing against your plans for the Bhajnavali app before
-  committing.
-- `react-native-audio-recorder-player` is also not flagged as New
-  Architecture ready. `expo-doctor` reports both
-  (`reactNativeDirectoryCheck`).
-- In the POC, the app **builds, installs and connects to Metro on a real
-  iPhone** through React Native's interop layer. **Still to record from
-  tests:** whether play, loop, lock-screen controls, recording and
-  background behaviour all work on SDK 57. Interop problems tend to
-  appear at runtime, not at build time.
+- `react-native-track-player` **v4 is frozen** (Apache-2.0, no more
+  updates) and built for the old architecture. It runs on SDK 57 only
+  through React Native's interop layer.
+- **v5 (`@rntp/player`)** is commercially licensed. Its terms define
+  free "personal use" as a private individual, solely non-professional,
+  with no connection to business or revenue. Everything else, including
+  production and customer-facing apps, non-profits and freelancers, needs
+  a paid licence. Prototyping is free only until it is used in a
+  production app. So a free, no-ads published app likely still needs it.
+- `react-native-audio-recorder-player` is **deprecated by its author**.
+  Its replacement `react-native-nitro-sound` is **MIT** (free for any
+  use), but needs Xcode 26+ and React Native 0.79+, does not add an
+  Android background-recording service, and its README says an AI agent
+  now handles maintenance. It is the fallback recorder.
+- **`expo-audio`** (Expo's own, free, shipped with each SDK) per the
+  SDK 57 docs offers: single player with `loop`; `useAudioPlaylist` with
+  `loop: 'none' | 'single' | 'all'`, `next`, `previous`, `skipTo`,
+  `add`, `insert`, `remove`, `trackChanged` event, gapless playback;
+  local files and URLs; background playback and lock-screen controls
+  (`setActiveForLockScreen`); recording with
+  `allowsBackgroundRecording`; the config plugin adds the Android
+  recording foreground service and notification; `useAudioStream` for
+  real-time PCM microphone capture (relevant to the streaming work).
+- **Not yet verified, so tested first:** `setActiveForLockScreen` is
+  documented on the single player but **not on the playlist**, and on
+  Android sustained background playback needs those lock-screen controls
+  or audio stops after about 3 minutes. Also unverified: Android
+  background recording on your phones.
 - Do not silence the doctor warning with
-  `expo.doctor.reactNativeDirectoryCheck.exclude` until you have
-  chosen to keep these libraries on purpose.
-- Alternatives to evaluate before the real migration: `@rntp/player`
-  (licence), Expo's own audio module, and a New Architecture recorder.
+  `expo.doctor.reactNativeDirectoryCheck.exclude` until the old libraries
+  are either removed or kept on purpose.
 
 ### H4. Android recording fixes
 
@@ -624,7 +644,7 @@ Analytics Data** on the phone.
 | H4.3 | Valid size but inconsistent container | Library defaults not guaranteed to finalize cleanly. | Pass an explicit `AudioSet`: AAC encoder, MPEG_4 output, mic source. |
 | H4.4 | File plays 0 seconds in VLC after pulling | **PowerShell `>` corrupts binary.** | Pull with cmd.exe or Device File Explorer (F4). |
 | H4.5 | Recording dies when the app is backgrounded | No foreground service of type microphone. | A6: service + module + package + manifest + `FOREGROUND_SERVICE_MICROPHONE`. |
-| H4.6 | Foreground service + manifest edits vanish | `prebuild --clean` regenerates `android/` and `ios/`. | **To do before the real migration:** wrap the Kotlin files and manifest edits in an **Expo config plugin** (`withAndroidManifest` + `withDangerousMod`) so every prebuild reapplies them. |
+| H4.6 | Foreground service + manifest edits vanish | `prebuild --clean` regenerates `android/` and `ios/`. | **ON HOLD.** Only needed if `expo-audio` fails and the custom Kotlin service is kept. Plugin written, see Part J3 (not yet run on a real prebuild). Wrap the Kotlin files and manifest edits in an **Expo config plugin** (`withAndroidManifest` + `withDangerousMod`) so every prebuild reapplies them. |
 | H4.7 | Gradle `release` property error, NDK `source.properties` error, locked caches | See Part D. | See Part D. |
 
 ### H5. Git hygiene
@@ -693,11 +713,14 @@ Look through the list for `Pods/`, `/build/`, `.DS_Store`, `.expo/` or
 
 ### H7. Pre-migration checklist
 
-- [ ] Choose the audio libraries (H3), including the track-player licence.
+- [x] Audio library decision: move to `expo-audio` and test (H3).
+- [ ] Run the `expo-audio` test plan (Part K) and record the results.
+- [ ] If it fails, choose the free fallback (K6). `@rntp/player` v5 is excluded.
 - [ ] Record SDK 57 test results for playback, loop, recording and
       background behaviour on a real iPhone and a real Android device.
-- [ ] Build the Expo config plugin for the Android foreground service (H4.6).
-- [x] iOS background recording works (audio background mode). 
+- [ ] Android foreground-service plugin (H4.6): **on hold**, only if the Kotlin service is kept.
+- [x] iOS background recording works (audio background mode). Remaining:
+      hide the battery dialog on iOS, test long sessions and interruptions.
 - [ ] Verify `ios.appleTeamId` persists across `prebuild --clean` (H1.6).
 - [ ] Confirm the `buildFromSource` list covers every precompiled
       framework that crashes on device (H1.4).
@@ -799,7 +822,7 @@ build. A real upload keystore is a later task.
 
 ### I2. Playing a recording inside the app (no copying to a computer)
 
-The updated `App.tsx` (in `poc-updates/`) adds a **My recording** section:
+The updated `App.tsx` (in `poc-updates/`, built on the previous libraries and to be rewritten with `expo-audio`) adds a **My recording** section:
 
 1. **Start Recording**, speak, **Stop**, and wait for the
    "Recording saved" alert. It shows the file size.
@@ -831,3 +854,259 @@ recording. Lock-screen controls show whichever one is loaded.
   in **Files → On My iPhone → <app name>**.
 - **Android:** use F4 (Device File Explorer or the cmd.exe command).
   These are only needed if you want to inspect the file on a computer.
+
+
+---
+
+## PART J — Check your SDK, fix a missing Android notification, keep the Android service with a plugin
+
+### J1. Which Expo SDK and architecture am I on?
+
+Run in the project folder (same on Windows and Mac):
+```
+npm ls expo --depth=0
+npm ls react-native --depth=0
+```
+The first number of the `expo` version is the SDK. `expo@57.0.27` means
+**SDK 57**. SDK 55 and later always use the New Architecture, so there
+is no switch to turn off. `npx expo-doctor` lists packages that do not
+match the SDK or are not marked New Architecture ready.
+
+### J2. "Recording in progress" notification does not appear (Android)
+
+First, **iPhone is expected to show nothing.** That notification is an
+Android foreground-service notification. On iPhone the recording
+indicator is the orange microphone dot in the status bar.
+
+Work through these on Android, in order:
+
+1. **Was the app rebuilt after the native files were added?** A JS reload
+   is not enough. Uninstall the app, then rebuild with
+   `npx expo run:android --device`.
+2. **Are the three Kotlin files, the registration and the manifest entry
+   present?** (works on Windows and Mac)
+   ```
+   git ls-files --cached --others --exclude-standard "android/*Recording*.kt"
+   git grep --untracked -n -e RecordingForegroundPackage -e foregroundServiceType -e FOREGROUND_SERVICE_MICROPHONE -- android
+   ```
+   You should see three `.kt` files, one `RecordingForegroundPackage`
+   line in `MainApplication.kt`, and the `<service>` and permission lines
+   in `AndroidManifest.xml`. Anything missing is why it does nothing.
+3. **Is the module found?** `RecordingService.ts` prints a warning
+   (`RecordingForegroundModule not found`) when it is not. Watch Metro
+   on a debug build, or the log:
+   - Windows: `adb logcat | findstr /i "RecordingForeground AndroidRuntime SecurityException"`
+   - Mac: `adb logcat | grep -i -E "RecordingForeground|AndroidRuntime|SecurityException"`
+4. **Android 13 or newer needs a notification permission.** Without it
+   the foreground service can run but its notification is hidden.
+   Quick check: **Settings → Apps → <app name> → Notifications → on**,
+   then record again.
+   Permanent fix, two small changes:
+   - `app.json` → `android.permissions`: add `"POST_NOTIFICATIONS"`,
+     then rebuild.
+   - In `src/services/RecordingService.ts` add this and call
+     `await ensureNotificationPermission();` right before
+     `await startForegroundProtection();` in `startRecording`:
+     ```ts
+     async function ensureNotificationPermission() {
+       if (Platform.OS !== 'android' || Number(Platform.Version) < 33) return;
+       const perm = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
+       if (await PermissionsAndroid.check(perm)) return;
+       await PermissionsAndroid.request(perm); // recording continues if denied
+     }
+     ```
+5. **Is the service running even if the notification is hidden?**
+   `adb shell dumpsys activity services <your.package>` should list
+   `RecordingForegroundService` while recording.
+6. If a `SecurityException` mentions `FOREGROUND_SERVICE_MICROPHONE` or
+   `foregroundServiceType`, the permission or manifest entry is missing
+   (step 2).
+
+### J3. Config plugin: keep the Android service after `prebuild --clean` (ON HOLD)
+
+> On hold. `expo-audio`'s config plugin adds its own Android recording
+> service, so this custom plugin is only needed if the fallback keeps the
+> Kotlin service.
+
+Files (new folder `plugins/` in the project root):
+`withRecordingForegroundService.js`, `recordingServiceHelpers.js`, and
+`kotlin/RecordingForegroundService.kt.template`,
+`RecordingForegroundModule.kt.template`,
+`RecordingForegroundPackage.kt.template`.
+
+Steps:
+1. Copy the `plugins/` folder into the project root (next to
+   `app.json`).
+2. In `app.json` add the plugin. Keep the existing ones:
+   ```json
+   "plugins": [
+     "expo-dev-client",
+     ["expo-build-properties", { "ios": { "enableSceneSupport": true } }],
+     "./plugins/withRecordingForegroundService"
+   ]
+   ```
+   `expo.android.package` must be set (it is `com.example.audiopoc`).
+3. Regenerate **Android only** so iOS signing settings are not wiped:
+   ```
+   npx expo prebuild --clean --platform android
+   ```
+4. Check the plugin did its three jobs (same command as J2 step 2).
+5. Rebuild and run: `npx expo run:android --device`.
+6. Commit `plugins/` and `app.json`. From now on every prebuild re-creates
+   the service, so the hand edits under `android/` are no longer the
+   source of truth.
+
+If prebuild stops with "could not find where to register
+RecordingForegroundPackage", the `MainApplication.kt` template changed.
+Add `add(RecordingForegroundPackage())` to the package list by hand and
+send me the file so the plugin can be updated.
+
+Status: the plugin's text-editing logic was unit-tested against the
+SDK 57 `MainApplication.kt` template and an older one. It has **not yet
+been run in a real `prebuild`**, so treat the first run as the test.
+
+### J4. Free audio libraries on SDK 57
+
+Decided: test `expo-audio` first. See H3 and Part K.
+
+
+---
+
+## PART K — `expo-audio` test plan
+
+Decision: replace `react-native-track-player` and
+`react-native-audio-recorder-player` with `expo-audio`, test everything
+below, and only if it fails plan free alternatives (K6).
+
+### K1. Set up a clean test branch
+
+Same commands on Windows and Mac:
+```
+git switch -c expo-audio-spike
+npx expo install expo-audio
+npm uninstall react-native-track-player react-native-audio-recorder-player
+```
+Then:
+1. Remove the track-player import and `registerPlaybackService` lines
+   from `index.js`.
+2. Remove `"./plugins/withRecordingForegroundService"` from `app.json`
+   if it was added (it would duplicate the foreground service).
+3. Replace `AudioService.ts`, `RecordingService.ts` and `App.tsx` with
+   `expo-audio` code (K3). Keep the old files in git history for the
+   fallback.
+4. Regenerate native projects so the old Kotlin files and linked native
+   libraries are gone:
+   - Windows (Android): `npx expo prebuild --clean --platform android`
+   - Mac (iOS and Android): `npx expo prebuild --clean`, then re-select
+     the signing team in Xcode.
+
+### K2. `app.json` plugin settings
+
+```json
+"plugins": [
+  "expo-dev-client",
+  ["expo-build-properties", { "ios": { "enableSceneSupport": true } }],
+  ["expo-audio", {
+    "microphonePermission": "Allow $(PRODUCT_NAME) to record audio.",
+    "enableBackgroundPlayback": true,
+    "enableBackgroundRecording": true
+  }]
+]
+```
+Per the docs this adds: Android `FOREGROUND_SERVICE`,
+`FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `FOREGROUND_SERVICE_MICROPHONE`,
+`POST_NOTIFICATIONS`, a media-playback service and a recording service;
+iOS the `audio` background mode. Keep the
+`expo.autolinking.buildFromSource` setting in `package.json`.
+
+### K3. Code sketches (from the SDK 57 docs, **not yet run**)
+
+Audio mode, before playing or recording:
+```ts
+import { setAudioModeAsync } from 'expo-audio';
+
+await setAudioModeAsync({
+  playsInSilentMode: true,
+  shouldPlayInBackground: true,
+  interruptionMode: 'doNotMix',     // required for lock-screen controls
+  allowsRecording: true,            // only needed while recording
+  allowsBackgroundRecording: true,
+});
+```
+Playlist (option A):
+```tsx
+const playlist = useAudioPlaylist({ sources: [a, b, c], loop: 'all' });
+const status = useAudioPlaylistStatus(playlist);
+// playlist.play(), pause(), next(), previous(), skipTo(i)
+```
+Single player with your own queue (option B, fallback if the playlist
+cannot use lock-screen controls):
+```tsx
+const player = useAudioPlayer(sources[index]);
+const status = useAudioPlayerStatus(player);
+// single-track loop: player.loop = true
+useEffect(() => {
+  if (status.didJustFinish) {
+    const next = (index + 1) % sources.length;   // wrap = loop all
+    setIndex(next);
+    player.replace(sources[next]);
+    player.play();
+  }
+}, [status.didJustFinish]);
+player.setActiveForLockScreen(true, { title: 'Bhajan', artist: 'Sua Bhajnavali' });
+```
+Recording, saved where it survives cache cleanup:
+```tsx
+const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, directory: 'document' });
+await AudioModule.requestRecordingPermissionsAsync();
+await recorder.prepareToRecordAsync();
+recorder.record();
+// later
+await recorder.stop();              // file is at recorder.uri
+```
+Android 13+: also ask `requestNotificationPermissionsAsync()` so the
+foreground-service notification is visible.
+
+### K4. Test checklist (fill in Android / iPhone: pass or fail)
+
+| # | Test | Android | iPhone |
+|---|---|---|---|
+| T1 | Download a file, play it from local storage | | |
+| T2 | Play from a URL without downloading | | |
+| T3 | Loop a single track (`player.loop` or `loop: 'single'`) | | |
+| T4 | Playlist of 3 files plays in order, stops at the end (`loop: 'none'`) | | |
+| T5 | Playlist wraps to the first track (`loop: 'all'`) | | |
+| T6 | Lock-screen / notification controls appear and work during the playlist | | |
+| T7 | Android: playlist keeps playing **past 3 minutes** in the background | | n/a |
+| T8 | Backgrounded and locked playback longer than 3 minutes | | |
+| T9 | Record in the foreground, play it back in the app (size and duration correct) | | |
+| T10 | Record with the screen locked | | |
+| T11 | Record in the background: Android shows the recording notification with a stop button; iPhone keeps recording | | |
+| T12 | Android 13+: notification permission flow works | | n/a |
+| T13 | Interruptions: phone call or Siri during playback and during recording | | |
+| T14 | Recording is still there after the app restarts (`directory: 'document'`) | | |
+| T15 | Repeat T1 to T11 on a standalone Release build (Part I), no Metro | | |
+
+Run T6 and T7 first. They are the unverified ones that decide whether the
+playlist API is enough or option B is needed.
+
+### K5. Decision rule
+
+- **All of T1 to T11 pass on both phones:** adopt `expo-audio`. Delete the
+  old libraries, the Kotlin service and the plugin, and update the docs.
+- **Only T6 or T7 fail:** use option B (single player, own queue).
+- **Android background recording (T11) fails:** record with
+  `react-native-nitro-sound` and keep the Kotlin service plus plugin
+  (J3) on Android, while using `expo-audio` for playback.
+- **Playback fails badly:** go to K6.
+
+### K6. Free fallback if `expo-audio` does not work
+
+- Playback: `react-native-track-player` **v4** (Apache-2.0, frozen).
+  Free, works in the POC through the interop layer, but gets no updates.
+- Recording: `react-native-nitro-sound` (MIT). Needs Xcode 26+ and React
+  Native 0.79+, and keep the Android Kotlin service and plugin (J3).
+- Expo's docs also point to `react-native-audio-api` (Software Mansion)
+  for advanced audio. Not evaluated here.
+- Excluded: `@rntp/player` v5, because its terms require a paid licence
+  for production apps.
