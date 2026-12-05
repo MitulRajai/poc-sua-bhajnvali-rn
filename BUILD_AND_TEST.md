@@ -1099,6 +1099,7 @@ playlist API is enough or option B is needed.
   `react-native-nitro-sound` and keep the Kotlin service plus plugin
   (J3) on Android, while using `expo-audio` for playback.
 - **Playback fails badly:** go to K6.
+- After T1 to T11 are run, add "Outcome: adopted expo-audio / option B / fallback, then update handover #3".
 
 ### K6. Free fallback if `expo-audio` does not work
 

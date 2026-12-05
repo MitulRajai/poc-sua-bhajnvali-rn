@@ -73,6 +73,45 @@ track-player v5 is excluded.
   that). iPhone keeps recording with only `UIBackgroundModes: ["audio"]`.
   A swiped-away app cannot be kept recording by any framework.
 
+# Audio and streaming library decisions (new migrated project)
+
+Status: expo-audio is the primary choice, pending Part K tests (T6 and T7 first).
+Paid track-player v5 (@rntp/player) is excluded.
+
+| Need | Library | Status |
+|---|---|---|
+| Play local file or URL, loop a single bhajan | expo-audio (single player, `loop`) | To test (T1, T2) |
+| Continuous playlist, next, previous, loop all | expo-audio `useAudioPlaylist` | To test (T4, T5, T6) |
+| Background playback and lock-screen controls | expo-audio (`setActiveForLockScreen`) | To test. Documented on single player, unverified on playlist. Android needs lock-screen controls or audio stops after ~3 min |
+| Foreground recording | expo-audio recorder | To test |
+| Background recording | expo-audio (`allowsBackgroundRecording` + config plugin, Android foreground service) | To test (T11). iPhone worked with the old recorder |
+| Play live stream audio (HLS URL) | expo-audio (URL source) | To verify HLS on both platforms |
+| Play live stream video (HLS URL), later | expo-video | Not tested. Check background playback and picture-in-picture options in docs |
+| Download and cache bhajans | expo-file-system | Worked in POC (`expo-file-system/legacy`) |
+| Build-time engine switch | expo-constants + app.config.js | Planned |
+| Dev builds and iOS/Android native settings | expo-dev-client, expo-build-properties | Used in POC |
+
+## Fallback (only if expo-audio fails the tests)
+- Playback, next, previous, loop, background: react-native-track-player v4 (free, frozen, Apache-2.0)
+- Recording: react-native-nitro-sound (MIT; needs Xcode 26+ and RN 0.79+)
+- Kept from POC: Android Kotlin recording service and plugin
+
+## Live streaming from the phone (not decided)
+- Server side: RTMP in, HLS out (a media server such as MediaMTX is one option to evaluate)
+- Neither audio library does RTMP. A publisher library that works on the New Architecture is still to be chosen. Candidates to research:
+  - an RN RTMP publisher library
+  - react-native-webrtc sending to the media server (WHIP)
+  - expo-audio `useAudioStream` gives raw PCM microphone audio, which could feed a custom publisher
+
+## Platform facts to remember
+- Android background recording needs a microphone-type foreground service. Samsung and Xiaomi can still kill it unless the user changes battery settings by hand (no API for that).
+- iPhone background recording needs only `UIBackgroundModes: ["audio"]`.
+- A swiped-away app cannot keep recording on any framework.
+- Ship only one engine in production. Use the AudioEngine interface and a build-time switch, and exclude the unused library from autolinking.
+
+## Install (works on Windows and macOS)
+npx expo install expo-audio expo-video expo-file-system expo-constants expo-dev-client expo-build-properties
+
 ## 4. Where the code is
 
 | | Windows machine | Mac |

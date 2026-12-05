@@ -62,6 +62,7 @@ notification did not appear. Causes to check are in Part J2. With
 - Free Apple ID builds expire after 7 days.
 - Android OEM battery killing (Samsung, Xiaomi) can only be judged on a
   real phone of that brand.
+- Library list: see handover #3
 
 ## 5. Not started
 
